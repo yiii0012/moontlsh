@@ -1,0 +1,5 @@
+import {
+  "yiii0012/moontlsh" @tlsh,
+}
+
+pkgtype(kind: "executable")
