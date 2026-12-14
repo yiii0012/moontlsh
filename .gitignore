@@ -1,0 +1,7 @@
+/_build/
+/target/
+/.mooncakes/
+/.reference/
+*.exe
+__pycache__/
+/dist/
