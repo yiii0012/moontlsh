@@ -1,0 +1,73 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "yiii0012/moontlsh"
+
+// Values
+pub fn hash(BytesView, profile? : Profile, conservative? : Bool) -> Digest raise TlshError
+
+// Errors
+#derive(Eq)
+pub(all) suberror TlshError {
+  TooShort(actual~ : UInt32, minimum~ : UInt32)
+  TooLong
+  LowComplexity(nonzero~ : Int32, buckets~ : Int32)
+  InvalidDigest
+  ProfileMismatch
+  InvalidSnapshot
+}
+pub impl Show for TlshError
+
+// Types and methods
+#derive(Eq)
+type Digest
+pub fn Digest::diff(Self, Self, no_length? : Bool) -> Int32 raise TlshError
+pub fn Digest::from_bytes(BytesView) -> Self raise TlshError
+pub fn Digest::length_code(Self) -> Int32
+pub fn Digest::parse(StringView) -> Self raise TlshError
+pub fn Digest::profile(Self) -> Profile
+pub fn Digest::to_bytes(Self) -> Bytes
+pub fn Digest::to_hex(Self, legacy? : Bool) -> String
+pub impl Show for Digest
+
+#derive(Eq)
+pub(all) struct Entry {
+  label : String
+  digest : Digest
+}
+
+#derive(Eq)
+pub(all) struct Hit {
+  index : Int32
+  label : String
+  score : Int32
+}
+
+#derive(Eq)
+pub(all) enum Profile {
+  Standard
+  Buckets128Checksum3
+  Buckets256Checksum1
+  Long
+}
+pub fn Profile::buckets(Self) -> Int32
+pub fn Profile::checksum_size(Self) -> Int32
+
+type TlshBuilder
+pub fn TlshBuilder::finish(Self, conservative? : Bool) -> Digest raise TlshError
+pub fn TlshBuilder::length(Self) -> UInt32
+pub fn TlshBuilder::new(profile? : Profile) -> Self
+pub fn TlshBuilder::update(Self, BytesView) -> Unit raise TlshError
+
+type VpTree
+pub fn VpTree::clusters(Self, Int32) -> Array[Array[Int32]]
+pub fn VpTree::length(Self) -> Int32
+pub fn VpTree::new(ArrayView[Entry], no_length? : Bool) -> Self raise TlshError
+pub fn VpTree::no_length(Self) -> Bool
+pub fn VpTree::profile(Self) -> Profile?
+pub fn VpTree::restore(StringView) -> Self raise TlshError
+pub fn VpTree::snapshot(Self) -> String
+pub fn VpTree::top_k(Self, Digest, Int32, threshold? : Int32) -> Array[Hit] raise TlshError
+pub fn VpTree::within(Self, Digest, Int32) -> Array[Hit] raise TlshError
+
+// Type aliases
+
+// Traits

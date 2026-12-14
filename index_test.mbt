@@ -44,6 +44,53 @@ test "index agrees with brute force for both metrics, duplicate labels and ties"
 }
 
 ///|
+test "snapshot restores escaped labels, exact matches and length mode" {
+  let data = sample(360)
+  let d = @moontlsh.hash(data, profile=Long)
+  let entries : Array[@moontlsh.Entry] = [
+    { label: "文档\n\\\"", digest: d, },
+    { label: "dup", digest: d, },
+  ]
+  let tree = @moontlsh.VpTree::new(entries, no_length=true)
+  entries.clear()
+  let restored = @moontlsh.VpTree::restore(tree.snapshot())
+  assert_true(restored.length() == 2)
+  assert_true(restored.no_length())
+  assert_true(restored.profile() == Some(Long))
+  assert_true(restored.snapshot() == tree.snapshot())
+  assert_true(restored.within(d, 0) == tree.within(d, 0))
+  assert_true(restored.top_k(d, 1)[0].index == 0)
+  let empty = @moontlsh.VpTree::restore(@moontlsh.VpTree::new([]).snapshot())
+  assert_true(empty.top_k(d, 2).is_empty())
+  assert_true(empty.clusters(100).is_empty())
+}
+
+///|
+test "invalid snapshots and mixed profiles" {
+  for
+    s in [
+      "", "[]", "{}", "{\"format\":\"v2\",\"no_length\":true,\"entries\":[]}", "{\"format\":\"moontlsh/v1\",\"no_length\":true,\"entries\":[[\"x\",\"bad\"]]}",
+      "{\"format\":\"moontlsh/v1\",\"no_length\":true,\"entries\":[],\"entries\":[]}",
+    ] {
+    let result = Ok(@moontlsh.VpTree::restore(s)) catch { e => Err(e) }
+    assert_true(result is Err(@moontlsh.InvalidSnapshot))
+  }
+  let a : @moontlsh.Entry = { label: "a", digest: @moontlsh.hash(sample(500)), }
+  let b : @moontlsh.Entry = {
+    label: "b",
+    digest: @moontlsh.hash(sample(500), profile=Long),
+  }
+  let mixed = "{\"format\":\"moontlsh/v1\",\"no_length\":true,\"entries\":[[\"a\",\"\{a.digest}\"],[\"b\",\"\{b.digest}\"]]}"
+  let invalid = Ok(@moontlsh.VpTree::restore(mixed)) catch { e => Err(e) }
+  assert_true(invalid is Err(@moontlsh.InvalidSnapshot))
+  let result = Ok(@moontlsh.VpTree::new([a, b])) catch { e => Err(e) }
+  assert_true(result is Err(@moontlsh.ProfileMismatch))
+  let tree = @moontlsh.VpTree::new([a])
+  let hits = Ok(tree.within(b.digest, 100)) catch { e => Err(e) }
+  assert_true(hits is Err(@moontlsh.ProfileMismatch))
+}
+
+///|
 test "non-metric length penalty does not hide a neighbor, clusters are transitive" {
   let entries = [0, 1, 2, 10].map(i => {
     let bytes = Bytes::makei(35, j => {
