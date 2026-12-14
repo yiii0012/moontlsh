@@ -5,10 +5,15 @@ let usage =
   #|  diff FILE FILE      TLSH distance
   #|  score HEX HEX       TLSH distance between encoded fingerprints
   #|  compare DIR [DIR]   all unordered pairs or the cross-directory matrix
+  #|  search DIR FILE     JSON lines [score, path], ordered by similarity
+  #|  index DIR SNAPSHOT  write a new JSON snapshot
+  #|  query SNAPSHOT FILE search with the stored profile and length mode
+  #|  cluster DIR         connected components, one JSON array per group
   #|Options:
   #|  --profile 128:1|128:3|256:1|256:3   default 128:1
   #|  --no-length     omit the length penalty
-  #|  --threshold N   inclusive, for compare
+  #|  --threshold N   inclusive, required for cluster
+  #|  --top K         limit search/query (default 10, unlimited with threshold)
   #|  --legacy        omit T1 in hash output
 
 ///|
@@ -33,6 +38,7 @@ async fn run(args : ArrayView[String]) -> Unit {
   let mut no_length = false
   let mut legacy = false
   let mut threshold = None
+  let mut top = None
   for rest = tail {
     match rest {
       [] => break
@@ -52,6 +58,10 @@ async fn run(args : ArrayView[String]) -> Unit {
       }
       ["--threshold", value, .. xs] => {
         threshold = Some(natural(value))
+        continue xs
+      }
+      ["--top", value, .. xs] => {
+        top = Some(natural(value))
         continue xs
       }
       ["--profile", value, .. xs] => {
@@ -75,10 +85,12 @@ async fn run(args : ArrayView[String]) -> Unit {
       }
     }
   }
+  let search = cmd == "query" || cmd == "search"
   if (legacy && cmd != "hash") ||
-    (threshold is Some(_) && cmd != "compare") ||
-    (no_length && cmd == "hash") ||
-    (profile is Some(_) && cmd == "score") {
+    (top is Some(_) && !search) ||
+    (threshold is Some(_) && !search && cmd != "compare" && cmd != "cluster") ||
+    (no_length && (cmd == "hash" || cmd == "query")) ||
+    (profile is Some(_) && (cmd == "score" || cmd == "query")) {
     fail("option does not apply to " + cmd)
   }
   let profile = profile.unwrap_or(Standard)
@@ -107,6 +119,39 @@ async fn run(args : ArrayView[String]) -> Unit {
             println(@json.to_json((a.label, b.label, score)).stringify())
           }
         }
+      }
+    }
+    ("index", [path, out]) => {
+      let tree = @tlsh.VpTree::new(collect(path, profile), no_length~)
+      @fs.write_text(out, tree.snapshot(), create_mode=CreateNew)
+      println(tree.length())
+    }
+    ("search" | "query", [path, file]) => {
+      let tree = if cmd == "query" {
+        @tlsh.VpTree::restore(@fs.read_text(path))
+      } else {
+        @tlsh.VpTree::new(collect(path, profile), no_length~)
+      }
+      let query = fingerprint(file, tree.profile().unwrap_or(profile))
+      let k = top.unwrap_or(
+        if threshold is Some(_) {
+          tree.length()
+        } else {
+          10
+        },
+      )
+      for hit in tree.top_k(query, k, threshold=limit) {
+        println(@json.to_json((hit.score, hit.label)).stringify())
+      }
+    }
+    ("cluster", [path]) => {
+      guard threshold is Some(radius) else {
+        fail("cluster requires --threshold N")
+      }
+      let entries = collect(path, profile)
+      let tree = @tlsh.VpTree::new(entries, no_length~)
+      for group in tree.clusters(radius) {
+        println(@json.to_json(group.map(i => entries[i].label)).stringify())
       }
     }
     _ => fail(usage)
