@@ -156,3 +156,37 @@ pub fn VpTree::within(
 ) -> Array[Hit] raise TlshError {
   self.top_k(query, self.length(), threshold~)
 }
+
+///|
+/// Connected components of the inclusive threshold graph, including singletons.
+/// Neighbourhoods are expanded on demand instead of storing a distance matrix.
+pub fn VpTree::clusters(
+  self : VpTree,
+  threshold : Int32,
+) -> Array[Array[Int32]] {
+  let seen = FixedArray::make(self.length(), false)
+  let groups = []
+  for start in 0..<self.length() {
+    if seen[start] {
+      continue
+    }
+    let group = [start]
+    seen[start] = true
+    let mut pos = 0
+    while pos < group.length() {
+      let digest = self.items[group[pos]].digest
+      // Tree construction enforces a single profile.
+      let neighbors = try! self.within(digest, threshold)
+      for hit in neighbors {
+        if !seen[hit.index] {
+          seen[hit.index] = true
+          group.push(hit.index)
+        }
+      }
+      pos += 1
+    }
+    group.sort()
+    groups.push(group)
+  }
+  groups
+}

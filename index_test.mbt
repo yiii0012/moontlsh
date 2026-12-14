@@ -42,3 +42,27 @@ test "index agrees with brute force for both metrics, duplicate labels and ties"
     }
   }
 }
+
+///|
+test "non-metric length penalty does not hide a neighbor, clusters are transitive" {
+  let entries = [0, 1, 2, 10].map(i => {
+    let bytes = Bytes::makei(35, j => {
+      if j == 1 {
+        (i << 4).to_byte()
+      } else {
+        0
+      }
+    })
+    @moontlsh.Entry::{
+      label: i.to_string(),
+      digest: @moontlsh.Digest::from_bytes(bytes),
+    }
+  })
+  let tree = @moontlsh.VpTree::new(entries)
+  assert_true(entries[0].digest.diff(entries[2].digest) == 24)
+  assert_true(tree.within(entries[1].digest, 1).map(h => h.index) == [1, 0, 2])
+  assert_true(tree.clusters(1) == [[0, 1, 2], [3]])
+  assert_true(
+    @moontlsh.VpTree::new(entries, no_length=true).clusters(0) == [[0, 1, 2, 3]],
+  )
+}
