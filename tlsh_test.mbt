@@ -9,6 +9,30 @@ fn sample(size : Int32, seed~ : UInt32 = 42U) -> Bytes {
 }
 
 ///|
+/// Derived from trendmicro/tlsh 4.9.3 Testing/exp/*xref.scores_EXP.
+test "reference scores in both modes" {
+  let a = @moontlsh.Digest::parse(
+    "T11FA1B357F78913B236924271569EA6D1FB2C451C33668484552C812D33138B8C73FFCE",
+  )
+  let b = @moontlsh.Digest::parse(
+    "T145D18407A78523B35A030267671FA2C2F725402973629B25545EB43C3356679477F7FC",
+  )
+  inspect(a.diff(b), content="150")
+  inspect(b.diff(a, no_length=true), content="114")
+  let x = @moontlsh.Digest::parse(
+    "1FEA52A1A31E8321BBB2288525CBB79564F0D440E6B43B4926B77C90CBC02E978F88A48BF757F78913B236924271569EA6D5FB2D455C33668594552C812D33178B8C73FFCE",
+  )
+  let y = @moontlsh.Digest::parse(
+    "4513E4D1A40CE601EFD21E62648F2A9554F0E199E9B01B84213B6BE0DB5E2DA71FA898DFEB07A78123B35A030227671FA2C2F725402973629B25545EB43C3312679477F3FC",
+  )
+  inspect(x.diff(y), content="219")
+  inspect(y.diff(x, no_length=true), content="183")
+  assert_true(
+    (Ok(x.diff(a)) catch { e => Err(e) }) is Err(@moontlsh.ProfileMismatch),
+  )
+}
+
+///|
 test "profile sizes, binary and hex round trips, every split" {
   let data = sample(259)
   let profiles : Array[@moontlsh.Profile] = [
@@ -84,6 +108,16 @@ test "malformed digests" {
     (Ok(@moontlsh.Digest::from_bytes(b"short")) catch { e => Err(e) })
     is Err(@moontlsh.InvalidDigest),
   )
+}
+
+///|
+test "wrapping header fields and nonlinear digit penalty" {
+  let a = @moontlsh.Digest::from_bytes(Bytes::make(35, 0))
+  let b = @moontlsh.Digest::from_bytes(b"\x01\xff\xff\x03" + Bytes::make(31, 0))
+  inspect(a.diff(b), content="10")
+  inspect(a.diff(b, no_length=true), content="9")
+  let c = @moontlsh.Digest::from_bytes(b"\x00\x20\x22" + Bytes::make(32, 0))
+  inspect(a.diff(c), content="48")
 }
 
 ///|
