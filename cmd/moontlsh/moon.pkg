@@ -1,0 +1,12 @@
+import {
+  "yiii0012/moontlsh" @tlsh,
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")
