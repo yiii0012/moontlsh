@@ -4,9 +4,11 @@
 
 ## 快速运行
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，确认 `moon` 在 PATH 中。在[源码仓库](https://github.com/yiii0012/moontlsh)根目录运行以下命令。本地验证用的是 MoonBit 1.0.0-rc1+3c0520448。
+安装 MoonBit 工具链并运行 `moon version --all` 查看 `moonc` 版本。项目使用 `1.0.0-rc1+3c0520448` 开发和测试，CI 固定使用该版本。命令行示例使用 native 后端，需要本机 C 工具链。[MoonBit 安装说明](https://www.moonbitlang.com/download/)
 
 ```sh
+git clone https://github.com/yiii0012/moontlsh.git
+cd moontlsh
 moon check
 moon test
 moon run examples/demo
@@ -29,7 +31,7 @@ distance 4
 在使用方项目根目录添加 [Mooncakes 依赖](https://mooncakes.io/docs/yiii0012/moontlsh)。
 
 ```sh
-moon add yiii0012/moontlsh@0.1.0
+moon add yiii0012/moontlsh@0.1.1
 ```
 
 在使用方的 `moon.pkg` 中导入库。完整接口见 [pkg.generated.mbti](https://github.com/yiii0012/moontlsh/blob/main/pkg.generated.mbti)。
@@ -114,6 +116,16 @@ moontlsh cluster cmd --threshold 30
 
 目录扫描递归包含隐藏文件，跳过符号链接和特殊文件，按路径排序。短文件、超长文件和低复杂度文件会在标准错误中说明并跳过。单文件失败、读写失败或参数错误会以非零状态退出。查询快照时自动采用建树时的规格和长度模式。以 `--` 开头的文件名请放在独立的 `--` 后面。
 
+## 源码结构
+
+| 路径 | 用途 |
+|---|---|
+| `builder.mbt`, `tables.mbt` | 流式编码、桶计数和 TLSH 查表 |
+| `digest.mbt`, `distance.mbt` | 指纹序列化和距离计算 |
+| `index.mbt`, `snapshot.mbt` | VP-Tree 检索、聚类和快照 |
+| `cmd/moontlsh/`, `examples/demo/` | 本地文件 CLI 和可运行示例 |
+| `*_test.mbt`, `tools/` | 核心回归测试、CLI 和发布包检查、上游差分验证 |
+
 ## 验证与上游来源
 
 ```sh
@@ -125,10 +137,13 @@ moon test --target wasm-gc --enable-coverage
 moon coverage report -f full_summary
 moon build --target native --release
 python tools/smoke.py
+python tools/package_smoke.py
 git clone --depth 1 --branch 4.9.3 https://github.com/trendmicro/tlsh.git .reference
 python tools/reference.py
 ```
 
-最后两步使用 Git 和 Python 3 标准库。若已有上游仓库，可跳过克隆并用 `python tools/reference.py 仓库路径` 指定位置。[差分脚本](tools/reference.py) 从固定提交的 Git 对象提取原始字节，避免自动换行转换。核对 [Testing/exp](https://github.com/trendmicro/tlsh/tree/4.9.3/Testing/exp) 中四种规格的 `len.out_EXP` 与 `len/xlen.xref.scores_EXP`。默认规格 80 个文件，其余三种的上游基准各含 78 个文件，共 314 条指纹与 24,338 条分数。其他上游测试集未计入。
+验证脚本使用 Git 和 Python 3 标准库。发布包检查确认归档只包含 Git 跟踪的文件、保留许可证和上游声明，并从解压后的包运行示例。若已有上游仓库，可跳过克隆并用 `python tools/reference.py 仓库路径` 指定位置。
+
+差分脚本从固定提交的 Git 对象提取原始字节，避免自动换行转换。测试四种规格的 `len.out_EXP` 与 `len/xlen.xref.scores_EXP`，共核对 314 条指纹和 24,338 条分数。[上游期望输出](https://github.com/trendmicro/tlsh/tree/4.9.3/Testing/exp)
 
 本项目使用 [Apache-2.0](LICENSE)。参考 [Trend Micro TLSH 4.9.3](https://github.com/trendmicro/tlsh/tree/2cb6a04fa5bec627a3c255aec7fb6c622fa2960a)，上游提供 [Apache 或 BSD 双许可](https://github.com/trendmicro/tlsh/blob/4.9.3/LICENSE)，此处采用 Apache-2.0，见 [NOTICE](NOTICE)。Pearson 置换表、长度表、窗口映射、量化、编解码与距离规则依据上游 C++ 实现移植。测试中的部分指纹与分数取自该版本期望输出。仓库源码不分发上游样本文本。MoonBit 流式接口、VP-Tree、快照、聚类和 CLI 在本项目中实现。

@@ -1,3 +1,6 @@
+// TLSH v4 wire format adapted from Trend Micro TLSH 4.9.3.
+// Copyright 2013 Trend Micro Incorporated. Apache-2.0, see NOTICE.
+
 ///|
 /// TLSH profiles, identified by effective bucket count and checksum bytes.
 #derive(Eq)
