@@ -113,3 +113,29 @@ test "non-metric length penalty does not hide a neighbor, clusters are transitiv
     @moontlsh.VpTree::new(entries, no_length=true).clusters(0) == [[0, 1, 2, 3]],
   )
 }
+
+///|
+test "clustering preserves duplicate entries, components, and index order" {
+  let base = @moontlsh.hash(sample(512)).to_bytes()
+  let entries = [0, 10, 1, 0, 2, 11, 4, 10].map(code => {
+    let bytes = Bytes::makei(35, i => {
+      if i == 1 {
+        (code << 4).to_byte()
+      } else {
+        base[i]
+      }
+    })
+    @moontlsh.Entry::{
+      label: code.to_string(),
+      digest: @moontlsh.Digest::from_bytes(bytes),
+    }
+  })
+  let tree = @moontlsh.VpTree::new(entries)
+  assert_true(tree.clusters(-1) == [[0], [1], [2], [3], [4], [5], [6], [7]])
+  assert_true(tree.clusters(0) == [[0, 3], [1, 7], [2], [4], [5], [6]])
+  assert_true(tree.clusters(1) == [[0, 2, 3, 4], [1, 5, 7], [6]])
+  assert_true(
+    @moontlsh.VpTree::new(entries, no_length=true).clusters(0) ==
+    [[0, 1, 2, 3, 4, 5, 6, 7]],
+  )
+}

@@ -164,26 +164,35 @@ pub fn VpTree::clusters(
   self : VpTree,
   threshold : Int32,
 ) -> Array[Array[Int32]] {
+  if threshold < 0 {
+    return Array::makei(self.length(), i => [i])
+  }
   let seen = FixedArray::make(self.length(), false)
+  let expanded : @hashset.HashSet[Bytes] = @hashset.from_array([])
   let groups = []
+  let mut unassigned = self.length()
   for start in 0..<self.length() {
     if seen[start] {
       continue
     }
     let group = [start]
     seen[start] = true
+    unassigned -= 1
     let mut pos = 0
-    while pos < group.length() {
+    while pos < group.length() && unassigned > 0 {
       let digest = self.items[group[pos]].digest
-      // Tree construction enforces a single profile.
-      let neighbors = try! self.within(digest, threshold)
-      for hit in neighbors {
-        if !seen[hit.index] {
-          seen[hit.index] = true
-          group.push(hit.index)
+      pos += 1
+      // In a single-profile index, equal fingerprints have equal neighborhoods.
+      if expanded.insert_and_check(digest.raw) {
+        let neighbors = try! self.within(digest, threshold)
+        for hit in neighbors {
+          if !seen[hit.index] {
+            seen[hit.index] = true
+            group.push(hit.index)
+            unassigned -= 1
+          }
         }
       }
-      pos += 1
     }
     group.sort()
     groups.push(group)

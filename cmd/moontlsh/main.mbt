@@ -104,8 +104,11 @@ async fn run(args : ArrayView[String]) -> Unit {
       }
     ("score", [a, b]) =>
       println(@tlsh.Digest::parse(a).diff(@tlsh.Digest::parse(b), no_length~))
-    ("diff", [a, b]) =>
+    ("diff", [a, b]) => {
+      require_regular_file(a)
+      require_regular_file(b)
       println(fingerprint(a, profile).diff(fingerprint(b, profile), no_length~))
+    }
     ("compare", [path] | [path, _]) => {
       let entries = collect(path, profile)
       let cross = paths.length() == 2
@@ -127,7 +130,9 @@ async fn run(args : ArrayView[String]) -> Unit {
       println(tree.length())
     }
     ("search" | "query", [path, file]) => {
+      require_regular_file(file)
       let tree = if cmd == "query" {
+        require_regular_file(path)
         @tlsh.VpTree::restore(@fs.read_text(path))
       } else {
         @tlsh.VpTree::new(collect(path, profile), no_length~)

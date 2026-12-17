@@ -35,10 +35,12 @@ jobs:
         run: |
           moon test --target wasm-gc --enable-coverage
           moon coverage report -f full_summary
-      - name: Native CLI and upstream compatibility
+      - name: Native CLI smoke and Linux FIFO regression
         run: |
           moon build --target native --release
           python3 tools/smoke.py
+      - name: Upstream TLSH compatibility
+        run: |
           git clone --depth 1 --branch 4.9.3 https://github.com/trendmicro/tlsh.git .reference
           python3 tools/reference.py
       - name: Verify the Mooncakes package and run its example

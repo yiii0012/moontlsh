@@ -1,20 +1,49 @@
 """Exercise the release CLI against synthetic inputs in a temporary directory."""
 import json
+from multiprocessing.connection import Listener
+import os
 from pathlib import Path
 import subprocess
 import tempfile
+from uuid import uuid4
 
 from reference import CLI
 
 
-def cli(*args, success=True):
-    p = subprocess.run([CLI, *args], capture_output=True)
+def cli(*args, success=True, error=None):
+    p = subprocess.run([CLI, *args], capture_output=True, timeout=20)
     if (p.returncode == 0) != success:
         raise AssertionError((args, p.returncode, p.stderr))
     if not success:
-        assert p.stderr and not p.stdout, (args, p.stderr, p.stdout)
+        assert p.returncode == 1 and p.stderr and not p.stdout, (
+            args, p.returncode, p.stderr, p.stdout
+        )
+        if error is not None:
+            assert error in p.stderr, (args, p.stderr)
         return
     return [json.loads(line) for line in p.stdout.splitlines()]
+
+
+def check_special_files(root, regular_file, snapshot):
+    # Keep the pipe open with no writer or data to expose a blocking read.
+    commands = [
+        lambda pipe: ("diff", regular_file, pipe),
+        lambda pipe: ("query", pipe, regular_file),
+        lambda pipe: ("query", snapshot, pipe),
+        lambda pipe: ("search", root, pipe),
+    ]
+    for i, command in enumerate(commands):
+        opts = {"success": False, "error": b"expected a regular file"}
+        if os.name == "nt":
+            pipe = r"\\.\pipe\moontlsh-smoke-" + uuid4().hex
+            with Listener(pipe, family="AF_PIPE"):
+                cli(*command(pipe), **opts)
+        else:
+            pipe = root / f"fifo-{i}"
+            os.mkfifo(pipe)
+            cli(*command(pipe), **opts)
+    pipe_type = "Windows named pipe" if os.name == "nt" else "POSIX FIFO"
+    print(f"{pipe_type} regression passed ({len(commands)} cases)")
 
 
 def smoke(root):
@@ -53,6 +82,8 @@ def smoke(root):
         assert len(hits) == 3 and hits[0][0] == hits[1][0] == 0 < hits[2][0]
         assert cli("query", snapshot, a, "--top", "1") == hits[:1]
         assert cli("query", snapshot, a, "--threshold", "0") == hits[:2]
+        if profile == "128:1":
+            check_special_files(root, a, snapshot)
         snapshot.write_text("{", encoding="utf-8")
         cli("query", snapshot, a, success=False)
     print("CLI smoke tests OK")

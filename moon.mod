@@ -1,6 +1,6 @@
 name = "yiii0012/moontlsh"
 
-version = "0.1.1"
+version = "0.1.2"
 
 repository = "https://github.com/yiii0012/moontlsh"
 

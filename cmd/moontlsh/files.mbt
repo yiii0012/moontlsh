@@ -1,4 +1,12 @@
 ///|
+/// Reject special files before opening a user-specified input for reading.
+async fn require_regular_file(path : String) -> Unit {
+  guard @fs.kind(path) == Regular else {
+    fail("expected a regular file: " + path)
+  }
+}
+
+///|
 async fn fingerprint(path : String, profile : @tlsh.Profile) -> @tlsh.Digest {
   let file = @fs.open(path, mode=ReadOnly)
   defer file.close()
