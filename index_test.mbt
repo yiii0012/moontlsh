@@ -32,10 +32,14 @@ test "index agrees with brute force for both metrics, duplicate labels and ties"
           }
         }
         for threshold in [-1, 0, expected[10].0, expected[60].0, 4000] {
+          let matches = expected.filter(p => p.0 <= threshold)
           let within = tree.within(query, threshold)
+          assert_true(within.map(h => (h.score, h.index)) == matches)
+          let k = 10
+          let bounded = tree.top_k(query, k, threshold~)
           assert_true(
-            within.map(h => (h.score, h.index)) ==
-            expected.filter(p => p.0 <= threshold),
+            bounded.map(h => (h.score, h.index)) ==
+            matches[:matches.length().min(k)].to_owned(),
           )
         }
       }

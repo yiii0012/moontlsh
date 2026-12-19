@@ -90,6 +90,50 @@ pub fn VpTree::no_length(self : VpTree) -> Bool {
 }
 
 ///|
+/// The callback may shrink the inclusive radius or return a negative value to stop.
+fn VpTree::visit_matches(
+  self : VpTree,
+  query : Digest,
+  threshold : Int32,
+  on_match : (Int32, Int32) -> Int32,
+) -> Unit {
+  let mut radius = threshold
+  fn visit(node : Node) -> Unit {
+    guard radius >= 0 && node is Pivot(index, split, inner, outer) else {
+      return
+    }
+    let (d, score) = distances(
+      query,
+      self.items[index].digest,
+      self.ignore_length,
+    )
+    if score <= radius {
+      radius = on_match(score, index)
+    }
+    // Re-read the radius after visiting the near side: the callback may
+    // have tightened it enough to prune the far side.
+    if d < split {
+      visit(inner)
+      if split - d <= radius {
+        visit(outer)
+      }
+    } else {
+      visit(outer)
+      if d - split <= radius {
+        visit(inner)
+      }
+    }
+  }
+  visit(self.root)
+}
+
+///|
+fn VpTree::hit(self : VpTree, ranked : (Int32, Int32)) -> Hit {
+  let (score, index) = ranked
+  { score, index, label: self.items[index].label, }
+}
+
+///|
 /// Find the best k matches, optionally subject to an inclusive score limit.
 /// A metric lower bound is used only for pruning. TLSH itself is not a metric.
 pub fn VpTree::top_k(
@@ -104,47 +148,32 @@ pub fn VpTree::top_k(
   if k <= 0 || threshold < 0 {
     return []
   }
+  if k >= self.length() {
+    let matches = []
+    self.visit_matches(query, threshold, (score, index) => {
+      matches.push((score, index))
+      threshold
+    })
+    matches.sort()
+    return matches.map(ranked => self.hit(ranked))
+  }
   let best : @priority_queue.PriorityQueue[(Int32, Int32)] = @priority_queue.from_array([],
   )
-  let mut radius = threshold
-  fn visit(node : Node) -> Unit {
-    guard node is Pivot(index, split, inner, outer) else { return }
-    let (d, score) = distances(
-      query,
-      self.items[index].digest,
-      self.ignore_length,
-    )
-    if score <= radius {
-      best.push((score, index))
-      if best.length() > k {
-        ignore(best.pop())
-      }
-      if best.length() == k {
-        radius = best.peek().unwrap().0
-      }
+  self.visit_matches(query, threshold, (score, index) => {
+    let candidate = (score, index)
+    if best.length() < k {
+      best.push(candidate)
+    } else if candidate < best.peek().unwrap() {
+      ignore(best.pop())
+      best.push(candidate)
     }
-    // Reverse triangle inequality bounds the far side. Re-read the radius
-    // after visiting the near side as the heap may have tightened it.
-    if d < split {
-      visit(inner)
-      if split - d <= radius {
-        visit(outer)
-      }
+    if best.length() == k {
+      best.peek().unwrap().0
     } else {
-      visit(outer)
-      if d - split <= radius {
-        visit(inner)
-      }
+      threshold
     }
-  }
-  visit(self.root)
-  best
-  .to_array()
-  .rev()
-  .map(p => {
-    let (score, index) = p
-    Hit::{ score, index, label: self.items[index].label, }
   })
+  best.to_array().rev().map(ranked => self.hit(ranked))
 }
 
 ///|
@@ -184,14 +213,18 @@ pub fn VpTree::clusters(
       pos += 1
       // In a single-profile index, equal fingerprints have equal neighborhoods.
       if expanded.insert_and_check(digest.raw) {
-        let neighbors = try! self.within(digest, threshold)
-        for hit in neighbors {
-          if !seen[hit.index] {
-            seen[hit.index] = true
-            group.push(hit.index)
+        self.visit_matches(digest, threshold, (_, index) => {
+          if !seen[index] {
+            seen[index] = true
+            group.push(index)
             unassigned -= 1
           }
-        }
+          if unassigned == 0 {
+            -1
+          } else {
+            threshold
+          }
+        })
       }
     }
     group.sort()
