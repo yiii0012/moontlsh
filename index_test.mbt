@@ -64,6 +64,8 @@ test "snapshot restores escaped labels, exact matches and length mode" {
   assert_true(restored.snapshot() == tree.snapshot())
   assert_true(restored.within(d, 0) == tree.within(d, 0))
   assert_true(restored.top_k(d, 1)[0].index == 0)
+  let with_bom = @moontlsh.VpTree::restore("\u{FEFF}" + tree.snapshot())
+  assert_true(with_bom.snapshot() == tree.snapshot())
   let empty = @moontlsh.VpTree::restore(@moontlsh.VpTree::new([]).snapshot())
   assert_true(empty.top_k(d, 2).is_empty())
   assert_true(empty.clusters(100).is_empty())

@@ -1,4 +1,5 @@
 """Exercise the release CLI against synthetic inputs in a temporary directory."""
+from codecs import BOM_UTF8
 import json
 from multiprocessing.connection import Listener
 import os
@@ -48,6 +49,11 @@ def check_special_files(root, regular_file, snapshot, digest):
 
 
 def smoke(root):
+    for args in [("--help",), ("-h",), ("compare", "--help"), ("query-digest", "-h")]:
+        help_output = subprocess.run([CLI, *args], capture_output=True, check=True, timeout=20)
+        assert b"moontlsh COMMAND" in help_output.stdout and not help_output.stderr
+    cli("unknown-command", "--help", success=False, error=b"unknown command")
+
     data = root / "files"
     nested = data / "nested"
     nested.mkdir(parents=True)
@@ -60,6 +66,12 @@ def smoke(root):
     b.write_bytes(payload)
     c.write_bytes(payload[:5000] + bytes(range(256)) * 200 + payload[56200:])
     invalid.write_bytes(b"")
+    (root / "--help").write_bytes(payload)
+    literal = subprocess.run(
+        [CLI.resolve(), "hash", "--", "--help"], cwd=root, capture_output=True,
+        check=True, timeout=20,
+    )
+    assert json.loads(literal.stdout)[0] == "--help"
     cli("hash", invalid, success=False)
     cli("score", "TNULL", "TNULL", success=False)
     cli("cluster", data, success=False)
@@ -100,6 +112,11 @@ def smoke(root):
         cli("query-digest", snapshot, "TNULL", success=False, error=b"invalid TLSH digest")
         if profile == "128:1":
             check_special_files(root, a, snapshot, digest)
+            snapshot.write_bytes(BOM_UTF8 + snapshot.read_bytes())
+            assert cli("query", snapshot, a) == hits
+            assert cli("query-digest", snapshot, digest) == hits
+            snapshot.write_bytes(BOM_UTF8 + snapshot.read_bytes())
+            cli("query-digest", snapshot, digest, success=False, error=b"invalid or unsupported VP-tree snapshot")
         else:
             cli("query-digest", snapshot, hashes[a], success=False, error=b"incompatible TLSH profiles")
         snapshot.write_text("{", encoding="utf-8")

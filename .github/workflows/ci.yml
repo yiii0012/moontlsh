@@ -39,6 +39,11 @@ jobs:
         run: |
           moon build --target native --release
           python3 tools/smoke.py
+      - name: Run README quick-start commands
+        run: |
+          moon run examples/demo
+          moon run cmd/moontlsh --target native -- hash builder.mbt
+          moon run cmd/moontlsh --target native -- search cmd digest.mbt --top 3
       - name: Upstream TLSH compatibility
         run: |
           git clone --depth 1 --branch 4.9.3 https://github.com/trendmicro/tlsh.git .reference

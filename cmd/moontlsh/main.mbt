@@ -72,9 +72,21 @@ async fn run(args : ArrayView[String]) -> Unit {
     println(usage)
     return
   }
-  if cmd == "--help" || cmd == "help" {
+  if cmd == "--help" || cmd == "-h" || cmd == "help" {
     println(usage)
     return
+  }
+  guard cmd
+    is ("hash"
+    | "diff"
+    | "score"
+    | "compare"
+    | "search"
+    | "index"
+    | "query"
+    | "query-digest"
+    | "cluster") else {
+    fail("unknown command: " + cmd)
   }
   let paths = []
   let mut profile : @tlsh.Profile? = None
@@ -90,6 +102,10 @@ async fn run(args : ArrayView[String]) -> Unit {
           paths.push(file)
         }
         break
+      }
+      ["-h" | "--help", ..] => {
+        println(usage)
+        return
       }
       ["--no-length", .. xs] => {
         no_length = true

@@ -19,10 +19,12 @@ pub fn VpTree::snapshot(self : VpTree) -> String {
 }
 
 ///|
-/// Reject invalid digests, mixed profiles, duplicate JSON keys and unknown versions.
+/// Accept a single leading BOM from UTF-8 text editors. Reject invalid
+/// digests, mixed profiles, duplicate JSON keys and unknown versions.
 pub fn VpTree::restore(text : StringView) -> VpTree raise TlshError {
+  let json = text.strip_prefix("\u{FEFF}").unwrap_or(text)
   let data : Snapshot = @json.from_json(
-    @json.parse(text, reject_duplicate_keys=true),
+    @json.parse(json, reject_duplicate_keys=true),
   ) catch {
     _ => raise InvalidSnapshot
   }

@@ -31,7 +31,7 @@ distance 4
 在使用方项目根目录添加 [Mooncakes 依赖](https://mooncakes.io/docs/yiii0012/moontlsh)。
 
 ```sh
-moon add yiii0012/moontlsh@0.1.3
+moon add yiii0012/moontlsh@0.1.4
 ```
 
 在使用方的 `moon.pkg` 中导入库。完整接口见 [pkg.generated.mbti](https://github.com/yiii0012/moontlsh/blob/main/pkg.generated.mbti)。
@@ -83,7 +83,7 @@ fn neighbors(a : @tlsh.Digest, b : @tlsh.Digest) -> Array[@tlsh.Hit] raise @tlsh
 
 - `within(query, threshold)` 包含等于阈值的结果。`top_k(query, k)` 也能同时限制阈值。结果按分数升序排列，同分按输入下标排序。重复标签与重复指纹均保留。非正 k 或负阈值返回空结果。
 - `clusters(threshold)` 返回阈值图的连通分量，成员为原始下标，保留单例。分组具有传递性，同组两端的距离可能超过阈值。
-- `snapshot()` 生成版本为 `moontlsh/v1` 的 JSON，保存标签、指纹和长度模式。加载会校验版本与条目，再重建树。无效快照返回 `InvalidSnapshot`。快照会保留文件路径，分享前请检查。
+- `snapshot()` 生成版本为 `moontlsh/v1` 的 JSON，保存标签、指纹和长度模式。加载时接受文件开头的单个 UTF-8 BOM，并校验版本与条目，再重建树。无效快照返回 `InvalidSnapshot`。
 
 TLSH 的长度码差 1 时罚 1，差 2 时罚 24，因此不能直接依赖原始分数的三角不等式。建树时把各个 2 位桶的绝对差、长度码与两组比值的环形距离、校验和是否不同相加。忽略长度模式去掉长度项。这个和满足三角不等式，且每项都不超过对应的 TLSH 惩罚。查询时只在这个下界能排除整棵子树时剪枝，最终排序和筛选都使用完整分数。
 
@@ -92,6 +92,8 @@ TLSH 的长度码差 1 时罚 1，差 2 时罚 24，因此不能直接依赖原�
 ## 命令行
 
 `moon build --target native --release` 生成可执行文件。Windows 下为 `_build/native/release/build/cmd/moontlsh/moontlsh.exe`。以下示例假设该程序在 PATH 中，也可以把 `moontlsh` 换成 `moon run cmd/moontlsh --target native --`。
+
+可运行 `moontlsh --help` 或 `moontlsh compare --help` 查看命令和参数。若文件名与选项同名，将它放在独立的 `--` 之后。
 
 ```sh
 moontlsh hash builder.mbt
