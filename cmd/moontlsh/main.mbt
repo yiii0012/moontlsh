@@ -8,12 +8,13 @@ let usage =
   #|  search DIR FILE     JSON lines [score, path], ordered by similarity
   #|  index DIR SNAPSHOT  write a new JSON snapshot
   #|  query SNAPSHOT FILE search with the stored profile and length mode
+  #|  query-digest SNAPSHOT HEX search using an encoded TLSH fingerprint
   #|  cluster DIR         connected components, one JSON array per group
   #|Options:
   #|  --profile 128:1|128:3|256:1|256:3   default 128:1
   #|  --no-length     omit the length penalty
   #|  --threshold N   inclusive, required for cluster
-  #|  --top K         limit search/query (default 10, unlimited with threshold)
+  #|  --top K         limit search results (default 10, unlimited with threshold)
   #|  --legacy        omit T1 in hash output
 
 ///|
@@ -21,6 +22,48 @@ fn natural(value : String) -> Int32 raise {
   let n = @string.parse_int(value)
   guard n >= 0 else { fail("expected a non-negative integer") }
   n
+}
+
+///|
+/// Within one profile, a zero score requires every compared field to match.
+fn zero_distance_key(digest : @tlsh.Digest, no_length : Bool) -> Bytes {
+  let raw = digest.to_bytes()
+  if !no_length {
+    return raw
+  }
+  let length_index = digest.profile().checksum_size()
+  Bytes::makei(raw.length(), i => {
+    if i == length_index {
+      b'\x00'
+    } else {
+      raw[i]
+    }
+  })
+}
+
+///|
+fn compare_zero(
+  left : Array[@tlsh.Entry],
+  right : Array[@tlsh.Entry],
+  cross : Bool,
+  no_length : Bool,
+) -> Unit {
+  let groups : @hashmap.HashMap[Bytes, Array[Int32]] = @hashmap.from_array([])
+  for index, entry in right {
+    let key = zero_distance_key(entry.digest, no_length)
+    groups.get_or_init(key, () => []).push(index)
+  }
+  for i, entry in left {
+    let start = if cross { 0 } else { i + 1 }
+    let key = zero_distance_key(entry.digest, no_length)
+    if groups.get(key) is Some(matches) {
+      for j in matches {
+        if j >= start {
+          println(@json.to_json((entry.label, right[j].label, 0)).stringify())
+        }
+      }
+    }
+  }
 }
 
 ///|
@@ -85,12 +128,13 @@ async fn run(args : ArrayView[String]) -> Unit {
       }
     }
   }
-  let search = cmd == "query" || cmd == "search"
+  let snapshot_query = cmd == "query" || cmd == "query-digest"
+  let search = snapshot_query || cmd == "search"
   if (legacy && cmd != "hash") ||
     (top is Some(_) && !search) ||
     (threshold is Some(_) && !search && cmd != "compare" && cmd != "cluster") ||
-    (no_length && (cmd == "hash" || cmd == "query")) ||
-    (profile is Some(_) && (cmd == "score" || cmd == "query")) {
+    (no_length && (cmd == "hash" || snapshot_query)) ||
+    (profile is Some(_) && (cmd == "score" || snapshot_query)) {
     fail("option does not apply to " + cmd)
   }
   let profile = profile.unwrap_or(Standard)
@@ -113,13 +157,17 @@ async fn run(args : ArrayView[String]) -> Unit {
       let entries = collect(path, profile)
       let cross = paths.length() == 2
       let right = if cross { collect(paths[1], profile) } else { entries }
-      for i, a in entries {
-        let start = if cross { 0 } else { i + 1 }
-        for j in start..<right.length() {
-          let b = right[j]
-          let score = a.digest.diff(b.digest, no_length~)
-          if score <= limit {
-            println(@json.to_json((a.label, b.label, score)).stringify())
+      if limit == 0 {
+        compare_zero(entries, right, cross, no_length)
+      } else {
+        for i, a in entries {
+          let start = if cross { 0 } else { i + 1 }
+          for j in start..<right.length() {
+            let b = right[j]
+            let score = a.digest.diff(b.digest, no_length~)
+            if score <= limit {
+              println(@json.to_json((a.label, b.label, score)).stringify())
+            }
           }
         }
       }
@@ -129,15 +177,21 @@ async fn run(args : ArrayView[String]) -> Unit {
       @fs.write_text(out, tree.snapshot(), create_mode=CreateNew)
       println(tree.length())
     }
-    ("search" | "query", [path, file]) => {
-      require_regular_file(file)
-      let tree = if cmd == "query" {
+    ("search" | "query" | "query-digest", [path, input]) => {
+      if cmd != "query-digest" {
+        require_regular_file(input)
+      }
+      let tree = if snapshot_query {
         require_regular_file(path)
         @tlsh.VpTree::restore(@fs.read_text(path))
       } else {
         @tlsh.VpTree::new(collect(path, profile), no_length~)
       }
-      let query = fingerprint(file, tree.profile().unwrap_or(profile))
+      let query = if cmd == "query-digest" {
+        @tlsh.Digest::parse(input)
+      } else {
+        fingerprint(input, tree.profile().unwrap_or(profile))
+      }
       let k = top.unwrap_or(
         if threshold is Some(_) {
           tree.length()
