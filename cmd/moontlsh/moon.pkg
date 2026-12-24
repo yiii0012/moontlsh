@@ -2,9 +2,11 @@ import {
   "yiii0012/moontlsh" @tlsh,
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/hex",
   "moonbitlang/core/env",
   "moonbitlang/core/hashmap",
   "moonbitlang/core/json",
+  "moonbitlang/core/path",
   "moonbitlang/core/string",
 }
 

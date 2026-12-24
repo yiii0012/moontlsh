@@ -35,7 +35,7 @@ jobs:
         run: |
           moon test --target wasm-gc --enable-coverage
           moon coverage report -f full_summary
-      - name: Native CLI smoke and Linux FIFO regression
+      - name: Native CLI smoke, Linux FIFO and snapshot write failures
         run: |
           moon build --target native --release
           python3 tools/smoke.py

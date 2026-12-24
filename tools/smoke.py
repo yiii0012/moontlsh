@@ -1,10 +1,12 @@
 """Exercise the release CLI against synthetic inputs in a temporary directory."""
 from codecs import BOM_UTF8
+from concurrent.futures import ThreadPoolExecutor
 import json
 from multiprocessing.connection import Listener
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from uuid import uuid4
 
@@ -46,6 +48,45 @@ def check_special_files(root, regular_file, snapshot, digest):
             cli(*command(pipe), **opts)
     pipe_type = "Windows named pipe" if os.name == "nt" else "POSIX FIFO"
     print(f"{pipe_type} regression passed ({len(commands)} cases)")
+
+
+def check_snapshot_writes(root, data, nested):
+    destination = root / "shared index.json"
+
+    def write_index(source):
+        return subprocess.run(
+            [CLI, "index", source, destination], capture_output=True, timeout=20,
+        )
+
+    # Two writers to the same path must leave exactly one complete snapshot.
+    with ThreadPoolExecutor(max_workers=2) as writers:
+        results = list(writers.map(write_index, (data, nested)))
+    assert sorted(result.returncode for result in results) == [0, 1], results
+    winner = next(result for result in results if result.returncode == 0)
+    saved = destination.read_bytes()
+    assert len(json.loads(saved)["entries"]) == json.loads(winner.stdout)
+    cli("index", root / "missing-source", destination, success=False,
+        error=b"snapshot already exists")
+    assert destination.read_bytes() == saved
+    assert not list(root.glob(".moontlsh-*.tmp"))
+
+    if sys.platform.startswith("linux"):
+        import resource
+        import signal
+
+        def limit_file_size():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (32, 32))
+
+        interrupted = root / "incomplete.json"
+        result = subprocess.run(
+            [CLI, "index", data, interrupted], capture_output=True, timeout=20,
+            preexec_fn=limit_file_size,
+        )
+        assert result.returncode == 1 and not result.stdout, result
+        assert not interrupted.exists()
+        assert not list(root.glob(".moontlsh-*.tmp"))
+        print("Snapshot write-failure regression passed")
 
 
 def smoke(root):
@@ -95,6 +136,13 @@ def smoke(root):
     assert cli("compare", empty, "--threshold", "0") == []
     assert cli("compare", data, empty, "--threshold", "0") == []
     assert sorted(map(len, cli("cluster", data, "--threshold", "0"))) == [1, 2]
+    check_snapshot_writes(root, data, nested)
+    staging = root / "staging-test"
+    staging.mkdir()
+    (staging / (".moontlsh-" + "0" * 32 + ".tmp")).write_bytes(payload)
+    lookalike = staging / (".moontlsh-" + "g" * 32 + ".tmp")
+    lookalike.write_bytes(payload)
+    assert [Path(path) for path, _ in cli("hash", staging)] == [lookalike]
     for profile in ("128:1", "256:3"):
         opts = ["--profile", profile, "--no-length"]
         snapshot = root / (profile.replace(":", "-") + ".json")

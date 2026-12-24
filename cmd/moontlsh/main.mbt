@@ -189,8 +189,11 @@ async fn run(args : ArrayView[String]) -> Unit {
       }
     }
     ("index", [path, out]) => {
+      if @fs.exists(out) {
+        fail("snapshot already exists: " + out)
+      }
       let tree = @tlsh.VpTree::new(collect(path, profile), no_length~)
-      @fs.write_text(out, tree.snapshot(), create_mode=CreateNew)
+      write_new_snapshot(out, tree.snapshot())
       println(tree.length())
     }
     ("search" | "query" | "query-digest", [path, input]) => {

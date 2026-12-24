@@ -31,7 +31,7 @@ distance 4
 在使用方项目根目录添加 [Mooncakes 依赖](https://mooncakes.io/docs/yiii0012/moontlsh)。
 
 ```sh
-moon add yiii0012/moontlsh@0.1.4
+moon add yiii0012/moontlsh@0.1.5
 ```
 
 在使用方的 `moon.pkg` 中导入库。完整接口见 [pkg.generated.mbti](https://github.com/yiii0012/moontlsh/blob/main/pkg.generated.mbti)。
@@ -114,12 +114,12 @@ moontlsh cluster cmd --threshold 30
 | `diff FILE FILE` / `score HEX HEX` | 文件间或已编码指纹间的整数距离 |
 | `compare DIR [DIR]` | 单目录每对仅一次，双目录两侧配对，每行 `[路径, 路径, 距离]` |
 | `search DIR FILE` / `query SNAPSHOT FILE` / `query-digest SNAPSHOT HEX` | 每行 `[距离, 路径]`，默认前 10 条，仅给阈值时返回全部命中 |
-| `index DIR SNAPSHOT` | 写入新快照并输出条目数，拒绝覆盖已有文件 |
+| `index DIR SNAPSHOT` | 输出条目数。快照写完后一次性移入目标路径，拒绝覆盖已有文件 |
 | `cluster DIR --threshold N` | 每行一个分组的路径数组 |
 
 指定 `compare --threshold N` 时，只输出距离不超过 N 的文件对，仍按左右路径排列。阈值为 0 时按指纹分组，直接查找零距离的文件对。`query-digest` 直接使用 TLSH 十六进制指纹查询已保存的快照，支持带或不带 `T1` 前缀。指纹规格须与快照一致。
 
-目录扫描递归包含隐藏文件，跳过符号链接和特殊文件，按路径排序。短文件、超长文件和低复杂度文件会在标准错误中说明并跳过。单文件失败、读写失败或参数错误会以非零状态退出。`diff`、`search` 和 `query` 的文件输入须指向普通文件，程序会在尝试读取前拒绝管道等特殊文件。查询快照时自动采用建树时的规格和长度模式。以 `--` 开头的文件名请放在独立的 `--` 后面。
+目录扫描递归包含隐藏文件，跳过符号链接、特殊文件和快照暂存文件，按路径排序。快照暂存文件名形如 `.moontlsh-<32 个十六进制字符>.tmp`。短文件、超长文件和低复杂度文件会在标准错误中说明并跳过。单文件失败、读写失败或参数错误会以非零状态退出。`diff`、`search` 和 `query` 的文件输入须指向普通文件，程序会在尝试读取前拒绝管道等特殊文件。查询快照时自动采用建树时的规格和长度模式。以 `--` 开头的文件名请放在独立的 `--` 后面。
 
 ## 源码结构
 
